@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>짐매니저 — 헬스장 출입·세션 관리</title>
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--ink:#1d2129;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#111827;color:#fff;padding:12px 24px;display:flex;align-items:center;gap:24px;position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0;white-space:nowrap}
+  nav{display:flex;gap:4px;flex-wrap:wrap}
+  nav button{background:none;border:0;color:#cbd5e1;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:14px;font-family:inherit}
+  nav button:hover{color:#fff}
+  nav button.active{background:#374151;color:#fff}
+  .clock{margin-left:auto;font-variant-numeric:tabular-nums;color:#cbd5e1;font-size:14px;white-space:nowrap}
+  main{max-width:1200px;margin:0 auto;padding:24px}
+  section{display:none}
+  section.active{display:block}
+  .grid{display:grid;gap:16px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px}
+  .two{grid-template-columns:1fr 1fr}
+  @media (max-width:860px){.two{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .stat .label{color:var(--muted);font-size:13px}
+  .stat .value{font-size:28px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}
+  .stat .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  h2{font-size:16px;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+  #members table,#sessions table,#records table{min-width:760px}
+  .actions{flex-wrap:nowrap}
+  th{color:var(--muted);font-weight:600;font-size:12px;white-space:nowrap}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:0}
+  .empty{color:var(--muted);text-align:center;padding:24px;font-size:14px}
+  input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid #bfdbfe;border-color:var(--accent)}
+  .btn{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;white-space:nowrap;color:var(--ink)}
+  .btn:hover{background:#f9fafb}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn.primary:hover{background:#1d4ed8}
+  .btn.danger{color:var(--bad)}
+  .btn.sm{padding:4px 9px;font-size:12px}
+  .actions{display:flex;gap:4px;flex-wrap:wrap}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+  .b-ok{background:#dcfce7;color:#166534}.b-warn{background:#fef3c7;color:#92400e}.b-bad{background:#fee2e2;color:#991b1b}
+  .b-info{background:#dbeafe;color:#1e40af}.b-mute{background:#f3f4f6;color:#4b5563}
+  .toolbar{display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap}
+  .toolbar input,.toolbar select{width:auto;min-width:160px}
+  .toolbar .spacer{flex:1}
+  .muted{color:var(--muted);font-size:13px}
+  /* 출입 키오스크 */
+  .kiosk{max-width:580px;margin:10px auto;text-align:center}
+  .kiosk h2{font-size:22px;margin-bottom:6px}
+  .kiosk input{font-size:30px;text-align:center;padding:16px;letter-spacing:4px;margin-top:14px}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .keypad button{font:inherit;font-size:22px;padding:14px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .keypad button:active{background:#eef2ff}
+  .keypad .go{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .result{margin-top:18px;padding:22px;border-radius:12px;min-height:100px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+  .result .big{font-size:24px;font-weight:700}
+  .result.ok{background:#dcfce7;color:#14532d}
+  .result.out{background:#dbeafe;color:#1e3a8a}
+  .result.bad{background:#fee2e2;color:#7f1d1d}
+  .result.idle{background:#fff;border:1px dashed var(--line);color:var(--muted)}
+  .result .choices{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+  /* 다이얼로그 */
+  dialog{border:0;border-radius:14px;padding:0;width:min(520px,94vw)}
+  dialog::backdrop{background:rgba(17,24,39,.45)}
+  .dlg-body{padding:22px}
+  .dlg-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .form-grid label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  .form-grid .full{grid-column:1/-1}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+  .toast.bad{background:var(--bad)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏋️ 짐매니저</h1>
+  <nav id="nav">
+    <button data-tab="dashboard" class="active">대시보드</button>
+    <button data-tab="checkin">출입 체크</button>
+    <button data-tab="members">회원 관리</button>
+    <button data-tab="sessions">PT 세션</button>
+    <button data-tab="records">기록·백업</button>
+  </nav>
+  <div class="clock" id="clock"></div>
+</header>
+
+<main>
+  <!-- 대시보드 -->
+  <section id="dashboard" class="active">
+    <div class="grid stats" id="stats"></div>
+    <div class="grid two">
+      <div class="card"><h2>현재 재실 중</h2><div id="dashInside"></div></div>
+      <div class="card"><h2>오늘 PT 일정</h2><div id="dashSessions"></div></div>
+      <div class="card"><h2>이용권 만료 임박·만료 (7일 이내)</h2><div id="dashExpiring"></div></div>
+      <div class="card"><h2>PT 잔여 2회 이하</h2><div id="dashLowPT"></div></div>
+    </div>
+  </section>
+
+  <!-- 출입 체크 -->
+  <section id="checkin">
+    <div class="card kiosk">
+      <h2>출입 체크</h2>
+      <div class="muted">회원번호 또는 전화번호 뒷자리 4자리를 입력하세요.<br>이미 입장한 회원이 다시 입력하면 퇴장 처리됩니다.</div>
+      <input id="kioskInput" inputmode="numeric" autocomplete="off" placeholder="0000">
+      <div class="keypad" id="keypad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <button data-k="clear">지움</button><button>0</button><button data-k="go" class="go">확인</button>
+      </div>
+      <div class="result idle" id="kioskResult">대기 중</div>
+    </div>
+  </section>
+
+  <!-- 회원 관리 -->
+  <section id="members">
+    <div class="card">
+      <div class="toolbar">
+        <input id="memberSearch" placeholder="이름·전화번호·회원번호 검색">
+        <select id="memberFilter">
+          <option value="all">전체 회원</option>
+          <option value="active">이용 중</option>
+          <option value="expiring">만료 임박 (7일)</option>
+          <option value="expired">만료</option>
+          <option value="inside">재실 중</option>
+          <option value="pt">PT 잔여 있음</option>
+        </select>
+        <span class="spacer"></span>
+        <span class="muted" id="memberCount"></span>
+        <button class="btn primary" data-action="newMember">+ 신규 회원</button>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>번호</th><th>이름</th><th>연락처</th><th>이용권 만료</th><th class="num">PT 잔여</th><th>담당</th><th>상태</th><th>관리</th></tr></thead>
+        <tbody id="memberRows"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <!-- PT 세션 -->
+  <section id="sessions">
+    <div class="card">
+      <div class="toolbar">
+        <input type="date" id="sesDate">
+        <button class="btn sm" data-action="sesToday">오늘</button>
+        <select id="sesStatus">
+          <option value="all">전체 상태</option>
+          <option>예약</option><option>완료</option><option>노쇼</option><option>취소</option>
+        </select>
+        <select id="sesTrainer"></select>
+        <span class="spacer"></span>
+        <button class="btn" data-action="manageTrainers">트레이너 관리</button>
+        <button class="btn primary" data-action="newSession">+ PT 예약</button>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>시간</th><th>회원</th><th>트레이너</th><th class="num">잔여</th><th>상태</th><th>메모</th><th>처리</th></tr></thead>
+        <tbody id="sessionRows"></tbody>
+      </table></div>
+      <p class="muted" style="margin:12px 0 0">※ ‘완료’ 또는 ‘노쇼’ 처리 시 회원의 PT 잔여 횟수가 1회 차감되고, ‘되돌리기’ 하면 복구됩니다.</p>
+    </div>
+  </section>
+
+  <!-- 기록·백업 -->
+  <section id="records">
+    <div class="grid">
+      <div class="card">
+        <div class="toolbar">
+          <h2 style="margin:0">출입 기록</h2>
+          <input type="date" id="logDate">
+          <span class="spacer"></span>
+          <span class="muted" id="logSummary"></span>
+        </div>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>입장</th><th>퇴장</th><th>이용 시간</th><th>회원</th><th>결과</th></tr></thead>
+          <tbody id="logRows"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <h2 style="margin:0">결제·충전 내역</h2>
+          <input type="month" id="payMonth">
+          <span class="spacer"></span>
+          <span class="muted" id="paySummary"></span>
+        </div>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>일자</th><th>회원</th><th>내용</th><th class="num">금액</th></tr></thead>
+          <tbody id="payRows"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>데이터 백업</h2>
+        <p class="muted" style="margin-top:0">모든 데이터는 이 브라우저(localStorage)에 저장됩니다. 정기적으로 백업 파일을 내려받아 두세요.</p>
+        <div class="actions">
+          <button class="btn" data-action="exportJson">백업 파일 내려받기 (JSON)</button>
+          <button class="btn" data-action="exportCsv">회원 목록 CSV</button>
+          <button class="btn" data-action="importJson">백업 파일 불러오기</button>
+          <button class="btn danger" data-action="resetData">샘플 데이터로 초기화</button>
+          <input type="file" id="importFile" accept="application/json" hidden>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===================== 데이터 ===================== */
+const KEY = 'gymManager.v1';
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const z = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+const today = () => ymd(new Date());
+const hm = t => { const d = new Date(t); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
+const addDays = (s, n) => { const d = new Date(s + 'T00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const addMonths = (s, n) => { const d = new Date(s + 'T00:00'); d.setMonth(d.getMonth() + n); return ymd(d); };
+const daysLeft = exp => Math.round((new Date(exp + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
+const won = n => (n || 0).toLocaleString('ko-KR') + '원';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dur = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`; };
+
+// 저장소를 쓸 수 없는 환경(일부 미리보기 등)에서는 메모리에만 보관
+const store = (() => {
+  try { const s = window.localStorage; s.setItem('__t', '1'); s.removeItem('__t'); return s; }
+  catch (e) { const mem = {}; return { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, memory: true }; }
+})();
+let db = load();
+
+function load() {
+  try { const d = JSON.parse(store.getItem(KEY)); if (d && d.members) return d; } catch (e) {}
+  return seed();
+}
+function save() { store.setItem(KEY, JSON.stringify(db)); }
+
+function seed() {
+  const t = today();
+  const mk = (no, name, phone, exp, pt, trainer, memo = '') => ({ id: uid(), no, name, phone, joinDate: addDays(t, -60), expireDate: exp, sessionsLeft: pt, trainer, memo });
+  const members = [
+    mk(1001, '김민준', '010-1234-5678', addMonths(t, 3), 8, '박코치', '허리 부상 이력'),
+    mk(1002, '이서연', '010-2345-1111', addDays(t, 5), 2, '최코치'),
+    mk(1003, '박지훈', '010-9876-2222', addDays(t, -3), 0, ''),
+    mk(1004, '최유나', '010-5555-3333', addMonths(t, 6), 15, '박코치'),
+    mk(1005, '정도윤', '010-7777-4444', addMonths(t, 1), 0, '', '아침 6시 이용'),
+  ];
+  const at = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const now = Date.now();
+  const logs = [
+    { id: uid(), memberId: members[0].id, inAt: Math.min(at(7, 10), now - 3600e3), outAt: Math.min(at(8, 25), now - 600e3) },
+    { id: uid(), memberId: members[3].id, inAt: now - 40 * 60e3, outAt: null },
+  ];
+  const sessions = [
+    { id: uid(), memberId: members[0].id, trainer: '박코치', date: t, time: '19:00', status: '예약', memo: '하체' },
+    { id: uid(), memberId: members[3].id, trainer: '박코치', date: t, time: '20:00', status: '예약', memo: '' },
+    { id: uid(), memberId: members[1].id, trainer: '최코치', date: addDays(t, 1), time: '18:00', status: '예약', memo: '' },
+  ];
+  const payments = [
+    { id: uid(), memberId: members[3].id, date: addDays(t, -2), type: 'PT 충전', detail: 'PT 20회', amount: 1200000 },
+    { id: uid(), memberId: members[0].id, date: addDays(t, -1), type: '이용권 연장', detail: '3개월', amount: 240000 },
+  ];
+  return { nextNo: 1006, trainers: ['박코치', '최코치'], members, logs, sessions, payments };
+}
+
+const M = id => db.members.find(m => m.id === id);
+const isInside = id => db.logs.some(l => l.memberId === id && !l.outAt && !l.denied);
+function expBadge(m) {
+  const d = daysLeft(m.expireDate);
+  if (d < 0) return `<span class="badge b-bad">만료 ${-d}일 지남</span>`;
+  if (d <= 7) return `<span class="badge b-warn">D-${d}</span>`;
+  return `<span class="badge b-ok">D-${d}</span>`;
+}
+const statusBadge = s => `<span class="badge ${{ '예약': 'b-info', '완료': 'b-ok', '노쇼': 'b-bad', '취소': 'b-mute' }[s]}">${s}</span>`;
+
+/* ===================== 공통 UI ===================== */
+function toast(msg, kind = '') {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast show ' + kind;
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 2200);
+}
+function openDlg(title, inner, onOk, okText = '저장') {
+  const d = $('#dlg');
+  d.innerHTML = `<form class="dlg-body"><h2>${title}</h2>${inner}
+    <div class="dlg-actions"><button type="button" class="btn" data-close>취소</button><button class="btn primary">${okText}</button></div></form>`;
+  const f = d.querySelector('form');
+  f.onsubmit = e => { e.preventDefault(); if (onOk(Object.fromEntries(new FormData(f))) !== false) d.close(); };
+  d.querySelector('[data-close]').onclick = () => d.close();
+  d.showModal();
+}
+const trainerOpts = (sel, blank = '미지정') =>
+  `<option value="">${blank}</option>` + db.trainers.map(t => `<option ${t === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
+
+/* ===================== 탭 ===================== */
+let tab = 'dashboard';
+$('#nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.tab;
+  document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('active', s.id === tab));
+  render();
+  if (tab === 'checkin') $('#kioskInput').focus();
+};
+
+function render() {
+  ({ dashboard: renderDashboard, members: renderMembers, sessions: renderSessions, records: renderRecords }[tab] || (() => {}))();
+}
+
+/* ===================== 대시보드 ===================== */
+function renderDashboard() {
+  const t = today();
+  const inside = db.logs.filter(l => !l.outAt && !l.denied);
+  const todayLogs = db.logs.filter(l => !l.denied && ymd(new Date(l.inAt)) === t);
+  const visitors = new Set(todayLogs.map(l => l.memberId)).size;
+  const todaySes = db.sessions.filter(s => s.date === t && s.status !== '취소');
+  const doneSes = todaySes.filter(s => s.status === '완료').length;
+  const active = db.members.filter(m => daysLeft(m.expireDate) >= 0).length;
+  const month = t.slice(0, 7);
+  const sales = db.payments.filter(p => p.date.startsWith(month)).reduce((a, p) => a + (+p.amount || 0), 0);
+
+  $('#stats').innerHTML = [
+    ['현재 재실', inside.length + '명', '지금 운동 중'],
+    ['오늘 방문', visitors + '명', `출입 ${todayLogs.length}건`],
+    ['오늘 PT', `${doneSes} / ${todaySes.length}`, '완료 / 전체'],
+    ['이용 중 회원', active + '명', `전체 ${db.members.length}명`],
+    ['이번 달 매출', won(sales), month],
+  ].map(([l, v, s]) => `<div class="card stat"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${s}</div></div>`).join('');
+
+  $('#dashInside').innerHTML = inside.length ? `<table><tr><th>회원</th><th>입장</th><th>경과</th><th></th></tr>${
+    inside.sort((a, b) => a.inAt - b.inAt).map(l => { const m = M(l.memberId) || { name: '(삭제됨)', no: '-' };
+      return `<tr><td>${esc(m.name)} <span class="muted">#${m.no}</span></td><td>${hm(l.inAt)}</td><td>${dur(Date.now() - l.inAt)}</td>
+      <td><button class="btn sm" data-action="forceOut" data-id="${l.id}">퇴장 처리</button></td></tr>`; }).join('')}</table>`
+    : '<div class="empty">재실 중인 회원이 없습니다.</div>';
+
+  const ses = todaySes.sort((a, b) => a.time.localeCompare(b.time));
+  $('#dashSessions').innerHTML = ses.length ? `<table><tr><th>시간</th><th>회원</th><th>트레이너</th><th>상태</th></tr>${
+    ses.map(s => `<tr><td>${s.time}</td><td>${esc(M(s.memberId)?.name || '(삭제됨)')}</td><td>${esc(s.trainer || '-')}</td><td>${statusBadge(s.status)}</td></tr>`).join('')}</table>`
+    : '<div class="empty">오늘 예정된 PT가 없습니다.</div>';
+
+  const exp = db.members.filter(m => daysLeft(m.expireDate) <= 7).sort((a, b) => a.expireDate.localeCompare(b.expireDate));
+  $('#dashExpiring').innerHTML = exp.length ? `<table><tr><th>회원</th><th>연락처</th><th>만료일</th><th></th></tr>${
+    exp.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.phone)}</td><td>${m.expireDate} ${expBadge(m)}</td>
+    <td><button class="btn sm" data-action="extend" data-id="${m.id}">연장</button></td></tr>`).join('')}</table>`
+    : '<div class="empty">만료 임박 회원이 없습니다.</div>';
+
+  const low = db.members.filter(m => m.trainer && m.sessionsLeft <= 2).sort((a, b) => a.sessionsLeft - b.sessionsLeft);
+  $('#dashLowPT').innerHTML = low.length ? `<table><tr><th>회원</th><th>담당</th><th class="num">잔여</th><th></th></tr>${
+    low.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.trainer)}</td><td class="num">${m.sessionsLeft}회</td>
+    <td><button class="btn sm" data-action="charge" data-id="${m.id}">충전</button></td></tr>`).join('')}</table>`
+    : '<div class="empty">해당 회원이 없습니다.</div>';
+}
+
+/* ===================== 출입 체크 ===================== */
+const kInput = $('#kioskInput'), kRes = $('#kioskResult');
+function showResult(cls, html) {
+  kRes.className = 'result ' + cls; kRes.innerHTML = html;
+  clearTimeout(showResult.t);
+  if (cls !== 'idle') showResult.t = setTimeout(() => showResult('idle', '대기 중'), 7000);
+}
+function checkin(q) {
+  q = q.trim(); kInput.value = ''; kInput.focus();
+  if (!q) return;
+  const digits = q.replace(/\D/g, '');
+  const list = db.members.filter(m => String(m.no) === q || (digits.length >= 4 && m.phone.replace(/\D/g, '').endsWith(digits)));
+  if (!list.length) return showResult('bad', `<div class="big">회원을 찾을 수 없습니다</div><div>입력: ${esc(q)} — 번호를 다시 확인해 주세요.</div>`);
+  if (list.length > 1) return showResult('idle', `<div>같은 번호의 회원이 여러 명입니다. 본인을 선택하세요.</div><div class="choices">${
+    list.map(m => `<button class="btn" data-action="pick" data-id="${m.id}">${esc(m.name)} (#${m.no})</button>`).join('')}</div>`);
+  processMember(list[0]);
+}
+function processMember(m) {
+  const open = db.logs.find(l => l.memberId === m.id && !l.outAt && !l.denied);
+  if (open) {
+    open.outAt = Date.now(); save();
+    return showResult('out', `<div class="big">👋 ${esc(m.name)}님, 안녕히 가세요</div><div>퇴장 ${hm(open.outAt)} · 이용 시간 ${dur(open.outAt - open.inAt)}</div>`);
+  }
+  const d = daysLeft(m.expireDate);
+  if (d < 0) {
+    db.logs.push({ id: uid(), memberId: m.id, inAt: Date.now(), outAt: Date.now(), denied: true, reason: '이용권 만료' }); save();
+    return showResult('bad', `<div class="big">⛔ 입장 불가 — 이용권 만료</div><div>${esc(m.name)}님 이용권이 ${m.expireDate}에 만료되었습니다. 카운터에 문의해 주세요.</div>`);
+  }
+  db.logs.push({ id: uid(), memberId: m.id, inAt: Date.now(), outAt: null }); save();
+  const pt = db.sessions.filter(s => s.memberId === m.id && s.date === today() && s.status === '예약').sort((a, b) => a.time.localeCompare(b.time));
+  showResult('ok', `<div class="big">✅ ${esc(m.name)}님, 환영합니다!</div>
+    <div>입장 ${hm(Date.now())} · 이용권 ${d === 0 ? '오늘 만료' : d + '일 남음'}${m.sessionsLeft ? ` · PT 잔여 ${m.sessionsLeft}회` : ''}</div>
+    ${d <= 7 ? '<div><b>⚠️ 이용권 만료가 임박했습니다. 연장을 안내해 주세요.</b></div>' : ''}
+    ${pt.length ? `<div>📅 오늘 PT: ${pt.map(s => `${s.time} ${esc(s.trainer)}`).join(', ')}</div>` : ''}`);
+}
+kInput.addEventListener('keydown', e => { if (e.key === 'Enter') checkin(kInput.value); });
+$('#keypad').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.k === 'clear') kInput.value = '';
+  else if (b.dataset.k === 'go') checkin(kInput.value);
+  else kInput.value += b.textContent;
+  kInput.focus();
+};
+
+/* ===================== 회원 관리 ===================== */
+function renderMembers() {
+  const q = $('#memberSearch').value.trim().toLowerCase();
+  const f = $('#memberFilter').value;
+  const list = db.members.filter(m => {
+    if (q && !(`${m.name} ${m.phone} ${m.phone.replace(/\D/g, '')} ${m.no}`.toLowerCase().includes(q))) return false;
+    const d = daysLeft(m.expireDate);
+    return f === 'all' || (f === 'active' && d >= 0) || (f === 'expiring' && d >= 0 && d <= 7) || (f === 'expired' && d < 0)
+      || (f === 'inside' && isInside(m.id)) || (f === 'pt' && m.sessionsLeft > 0);
+  }).sort((a, b) => a.no - b.no);
+  $('#memberCount').textContent = `${list.length}명`;
+  $('#memberRows').innerHTML = list.length ? list.map(m => `<tr>
+    <td>#${m.no}</td>
+    <td><b>${esc(m.name)}</b>${m.memo ? `<div class="muted">${esc(m.memo)}</div>` : ''}</td>
+    <td>${esc(m.phone)}</td>
+    <td>${m.expireDate} ${expBadge(m)}</td>
+    <td class="num">${m.sessionsLeft}회</td>
+    <td>${esc(m.trainer || '-')}</td>
+    <td>${isInside(m.id) ? '<span class="badge b-info">재실 중</span>' : '<span class="muted">-</span>'}</td>
+    <td><div class="actions">
+      <button class="btn sm" data-action="manualIn" data-id="${m.id}">${isInside(m.id) ? '퇴장' : '입장'}</button>
+      <button class="btn sm" data-action="extend" data-id="${m.id}">연장</button>
+      <button class="btn sm" data-action="charge" data-id="${m.id}">PT충전</button>
+      <button class="btn sm" data-action="editMember" data-id="${m.id}">수정</button>
+      <button class="btn sm danger" data-action="delMember" data-id="${m.id}">삭제</button>
+    </div></td></tr>`).join('') : `<tr><td colspan="8" class="empty">조건에 맞는 회원이 없습니다.</td></tr>`;
+}
+$('#memberSearch').oninput = renderMembers;
+$('#memberFilter').onchange = renderMembers;
+
+function memberForm(m) {
+  const t = m || { name: '', phone: '', expireDate: addMonths(today(), 1), sessionsLeft: 0, trainer: '', memo: '' };
+  openDlg(m ? `회원 수정 (#${m.no})` : '신규 회원 등록', `<div class="form-grid">
+    <label>이름<input name="name" required value="${esc(t.name)}"></label>
+    <label>연락처<input name="phone" required placeholder="010-0000-0000" value="${esc(t.phone)}"></label>
+    <label>이용권 만료일<input type="date" name="expireDate" required value="${t.expireDate}"></label>
+    <label>PT 잔여 횟수<input type="number" min="0" name="sessionsLeft" value="${t.sessionsLeft}"></label>
+    <label class="full">담당 트레이너<select name="trainer">${trainerOpts(t.trainer)}</select></label>
+    <label class="full">메모<textarea name="memo" rows="2" placeholder="부상 이력, 운동 목표 등">${esc(t.memo)}</textarea></label>
+  </div>`, data => {
+    data.name = data.name.trim(); data.phone = data.phone.trim();
+    data.sessionsLeft = Math.max(0, parseInt(data.sessionsLeft) || 0);
+    if (m) { Object.assign(m, data); toast('회원 정보가 수정되었습니다'); }
+    else { const no = db.nextNo++; db.members.push({ id: uid(), no, joinDate: today(), ...data }); toast(`${data.name}님 등록 완료 (회원번호 ${no})`); }
+    save(); render();
+  });
+}
+
+function extendForm(m) {
+  const base = daysLeft(m.expireDate) >= 0 ? m.expireDate : today();
+  openDlg(`이용권 연장 — ${esc(m.name)}`, `<p class="muted" style="margin-top:0">현재 만료일: ${m.expireDate} ${expBadge(m)}<br>연장은 ${base === today() ? '오늘' : '현재 만료일'}부터 계산됩니다.</p>
+    <div class="form-grid">
+      <label>기간<select name="months"><option value="1">1개월</option><option value="3" selected>3개월</option><option value="6">6개월</option><option value="12">12개월</option></select></label>
+      <label>결제 금액(원)<input type="number" min="0" step="1000" name="amount" placeholder="0"></label>
+    </div>`, d => {
+    const before = m.expireDate;
+    m.expireDate = addMonths(base, +d.months);
+    db.payments.push({ id: uid(), memberId: m.id, date: today(), type: '이용권 연장', detail: `${d.months}개월 (${before} → ${m.expireDate})`, amount: +d.amount || 0 });
+    save(); render(); toast(`만료일이 ${m.expireDate}로 연장되었습니다`);
+  }, '연장');
+}
+
+function chargeForm(m) {
+  openDlg(`PT 세션 충전 — ${esc(m.name)}`, `<p class="muted" style="margin-top:0">현재 잔여: ${m.sessionsLeft}회</p>
+    <div class="form-grid">
+      <label>충전 횟수<input type="number" min="1" name="count" value="10" required></label>
+      <label>결제 금액(원)<input type="number" min="0" step="1000" name="amount" placeholder="0"></label>
+      <label class="full">담당 트레이너<select name="trainer">${trainerOpts(m.trainer)}</select></label>
+    </div>`, d => {
+    const n = parseInt(d.count) || 0; if (n <= 0) { toast('충전 횟수를 확인하세요', 'bad'); return false; }
+    m.sessionsLeft += n; if (d.trainer) m.trainer = d.trainer;
+    db.payments.push({ id: uid(), memberId: m.id, date: today(), type: 'PT 충전', detail: `PT ${n}회`, amount: +d.amount || 0 });
+    save(); render(); toast(`PT ${n}회 충전 → 잔여 ${m.sessionsLeft}회`);
+  }, '충전');
+}
+
+/* ===================== PT 세션 ===================== */
+function renderSessions() {
+  if (!$('#sesDate').value) $('#sesDate').value = today();
+  const tSel = $('#sesTrainer'), cur = tSel.value;
+  tSel.innerHTML = `<option value="">전체 트레이너</option>` + db.trainers.map(t => `<option ${t === cur ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const date = $('#sesDate').value, st = $('#sesStatus').value, tr = tSel.value;
+  const list = db.sessions.filter(s => s.date === date && (st === 'all' || s.status === st) && (!tr || s.trainer === tr))
+    .sort((a, b) => a.time.localeCompare(b.time));
+  $('#sessionRows').innerHTML = list.length ? list.map(s => { const m = M(s.memberId);
+    return `<tr><td><b>${s.time}</b></td><td>${m ? `${esc(m.name)} <span class="muted">#${m.no}</span>` : '(삭제됨)'}</td>
+    <td>${esc(s.trainer || '-')}</td><td class="num">${m ? m.sessionsLeft + '회' : '-'}</td><td>${statusBadge(s.status)}</td><td>${esc(s.memo || '')}</td>
+    <td><div class="actions">${s.status === '예약'
+      ? `<button class="btn sm" data-action="ses" data-st="완료" data-id="${s.id}">완료</button>
+         <button class="btn sm" data-action="ses" data-st="노쇼" data-id="${s.id}">노쇼</button>
+         <button class="btn sm" data-action="ses" data-st="취소" data-id="${s.id}">취소</button>`
+      : `<button class="btn sm" data-action="ses" data-st="예약" data-id="${s.id}">되돌리기</button>`}
+      <button class="btn sm danger" data-action="delSession" data-id="${s.id}">삭제</button></div></td></tr>`; }).join('')
+    : `<tr><td colspan="7" class="empty">${date} 일정이 없습니다.</td></tr>`;
+}
+['#sesDate', '#sesStatus', '#sesTrainer'].forEach(s => $(s).onchange = renderSessions);
+
+function sessionForm() {
+  const ms = db.members.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  if (!ms.length) return toast('먼저 회원을 등록하세요', 'bad');
+  openDlg('PT 예약', `<div class="form-grid">
+    <label class="full">회원<select name="memberId" id="sesMember" required>${ms.map(m => `<option value="${m.id}">${esc(m.name)} (#${m.no}) — 잔여 ${m.sessionsLeft}회</option>`).join('')}</select></label>
+    <label>날짜<input type="date" name="date" required value="${$('#sesDate').value || today()}"></label>
+    <label>시간<input type="time" name="time" required value="19:00" step="600"></label>
+    <label class="full">트레이너<select name="trainer" id="sesTrainerSel">${trainerOpts(ms[0].trainer)}</select></label>
+    <label class="full">메모<input name="memo" placeholder="운동 부위, 요청사항 등"></label>
+  </div>`, d => {
+    const m = M(d.memberId);
+    const reserved = db.sessions.filter(s => s.memberId === m.id && s.status === '예약').length;
+    if (m.sessionsLeft - reserved <= 0) { toast(`${m.name}님은 예약 가능한 PT 잔여가 없습니다 (잔여 ${m.sessionsLeft}, 예약 ${reserved})`, 'bad'); return false; }
+    const clash = db.sessions.find(s => s.status === '예약' && s.date === d.date && s.time === d.time && d.trainer && s.trainer === d.trainer);
+    if (clash && !confirm(`${d.trainer} 트레이너는 같은 시간에 이미 예약이 있습니다. 그래도 예약할까요?`)) return false;
+    db.sessions.push({ id: uid(), memberId: m.id, trainer: d.trainer, date: d.date, time: d.time, status: '예약', memo: d.memo });
+    save(); $('#sesDate').value = d.date; render(); toast('PT 예약 완료');
+  }, '예약');
+  $('#sesMember').onchange = e => { $('#sesTrainerSel').innerHTML = trainerOpts(M(e.target.value).trainer); };
+}
+
+function setSessionStatus(id, st) {
+  const s = db.sessions.find(x => x.id === id), m = M(s.memberId);
+  const uses = x => x === '완료' || x === '노쇼';
+  if (uses(st) && !uses(s.status)) {
+    if (!m || m.sessionsLeft <= 0) return toast('잔여 PT가 없어 차감할 수 없습니다. 먼저 충전하세요.', 'bad');
+    m.sessionsLeft--;
+  } else if (!uses(st) && uses(s.status) && m) m.sessionsLeft++;
+  s.status = st; save(); render();
+  toast(st === '예약' ? '예약 상태로 되돌렸습니다' : `${st} 처리되었습니다${uses(st) && m ? ` (잔여 ${m.sessionsLeft}회)` : ''}`);
+}
+
+function manageTrainers() {
+  openDlg('트레이너 관리', `<p class="muted" style="margin-top:0">한 줄에 한 명씩 입력하세요.</p>
+    <textarea name="list" rows="6">${esc(db.trainers.join('\n'))}</textarea>`, d => {
+    db.trainers = [...new Set(d.list.split('\n').map(s => s.trim()).filter(Boolean))];
+    save(); render(); toast('트레이너 목록이 저장되었습니다');
+  });
+}
+
+/* ===================== 기록·백업 ===================== */
+function renderRecords() {
+  if (!$('#logDate').value) $('#logDate').value = today();
+  if (!$('#payMonth').value) $('#payMonth').value = today().slice(0, 7);
+  const date = $('#logDate').value;
+  const logs = db.logs.filter(l => ymd(new Date(l.inAt)) === date).sort((a, b) => b.inAt - a.inAt);
+  const ok = logs.filter(l => !l.denied);
+  $('#logSummary').textContent = `입장 ${ok.length}건 · 방문자 ${new Set(ok.map(l => l.memberId)).size}명 · 거부 ${logs.length - ok.length}건`;
+  $('#logRows').innerHTML = logs.length ? logs.map(l => { const m = M(l.memberId);
+    return `<tr><td>${hm(l.inAt)}</td><td>${l.denied ? '-' : l.outAt ? hm(l.outAt) : '<span class="badge b-info">재실 중</span>'}</td>
+    <td>${l.denied ? '-' : dur((l.outAt || Date.now()) - l.inAt)}</td><td>${m ? `${esc(m.name)} <span class="muted">#${m.no}</span>` : '(삭제됨)'}</td>
+    <td>${l.denied ? `<span class="badge b-bad">거부 · ${esc(l.reason)}</span>` : '<span class="badge b-ok">입장</span>'}</td></tr>`; }).join('')
+    : `<tr><td colspan="5" class="empty">${date} 출입 기록이 없습니다.</td></tr>`;
+
+  const mon = $('#payMonth').value;
+  const pays = db.payments.filter(p => p.date.startsWith(mon)).sort((a, b) => b.date.localeCompare(a.date));
+  $('#paySummary').textContent = `${pays.length}건 · 합계 ${won(pays.reduce((a, p) => a + (+p.amount || 0), 0))}`;
+  $('#payRows').innerHTML = pays.length ? pays.map(p => `<tr><td>${p.date}</td><td>${esc(M(p.memberId)?.name || '(삭제됨)')}</td>
+    <td><span class="badge ${p.type === 'PT 충전' ? 'b-info' : 'b-ok'}">${p.type}</span> ${esc(p.detail)}</td><td class="num">${won(p.amount)}</td></tr>`).join('')
+    : `<tr><td colspan="4" class="empty">${mon} 내역이 없습니다.</td></tr>`;
+}
+$('#logDate').onchange = renderRecords;
+$('#payMonth').onchange = renderRecords;
+
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(txt => {
+    const d = JSON.parse(txt);
+    if (!Array.isArray(d.members)) throw new Error();
+    if (!confirm(`회원 ${d.members.length}명이 들어 있는 백업으로 현재 데이터를 덮어쓸까요?`)) return;
+    db = d; save(); render(); toast('백업을 불러왔습니다');
+  }).catch(() => toast('올바른 백업 파일이 아닙니다', 'bad'));
+  e.target.value = '';
+};
+
+/* ===================== 버튼 동작 (이벤트 위임) ===================== */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-action]'); if (!b) return;
+  const id = b.dataset.id, m = id && M(id);
+  switch (b.dataset.action) {
+    case 'newMember': return memberForm();
+    case 'editMember': return memberForm(m);
+    case 'extend': return extendForm(m);
+    case 'charge': return chargeForm(m);
+    case 'delMember':
+      if (confirm(`${m.name}님(#${m.no})을 삭제할까요? 출입·세션 기록은 '(삭제됨)'으로 남습니다.`)) {
+        db.members = db.members.filter(x => x.id !== id);
+        db.sessions = db.sessions.filter(s => !(s.memberId === id && s.status === '예약'));
+        db.logs.forEach(l => { if (l.memberId === id && !l.outAt) l.outAt = Date.now(); });
+        save(); render(); toast('삭제되었습니다');
+      } return;
+    case 'manualIn': {
+      const wasIn = isInside(id), expired = daysLeft(m.expireDate) < 0;
+      processMember(m); render();
+      return wasIn ? toast(`${m.name}님 퇴장 처리`) : expired ? toast(`${m.name}님 이용권 만료 — 입장 거부`, 'bad') : toast(`${m.name}님 입장 처리`);
+    }
+    case 'forceOut': { const l = db.logs.find(x => x.id === id); l.outAt = Date.now(); save(); render(); return toast('퇴장 처리되었습니다'); }
+    case 'pick': return processMember(m);
+    case 'newSession': return sessionForm();
+    case 'sesToday': $('#sesDate').value = today(); return renderSessions();
+    case 'ses': return setSessionStatus(id, b.dataset.st);
+    case 'delSession': if (confirm('이 세션 기록을 삭제할까요? (차감된 횟수는 복구되지 않습니다)')) { db.sessions = db.sessions.filter(s => s.id !== id); save(); render(); } return;
+    case 'manageTrainers': return manageTrainers();
+    case 'exportJson': return download(`gym-backup-${today()}.json`, JSON.stringify(db, null, 2), 'application/json');
+    case 'exportCsv': {
+      const rows = [['회원번호', '이름', '연락처', '가입일', '이용권만료', 'PT잔여', '담당', '메모'],
+        ...db.members.map(m => [m.no, m.name, m.phone, m.joinDate, m.expireDate, m.sessionsLeft, m.trainer, m.memo])];
+      return download(`gym-members-${today()}.csv`, '﻿' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
+    }
+    case 'importJson': return $('#importFile').click();
+    case 'resetData': if (confirm('모든 데이터를 지우고 샘플 데이터로 초기화할까요? 되돌릴 수 없습니다.')) { db = seed(); save(); render(); toast('초기화되었습니다'); } return;
+  }
+});
+
+/* ===================== 시작 ===================== */
+function tick() {
+  const d = new Date(), w = '일월화수목금토'[d.getDay()];
+  $('#clock').textContent = `${ymd(d)} (${w}) ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+tick(); setInterval(tick, 1000);
+setInterval(() => { if (tab === 'dashboard' && !$('#dlg').open) renderDashboard(); }, 30000);
+if (!store.getItem(KEY)) save();
+render();
+if (store.memory) toast('이 환경에서는 브라우저 저장이 불가해 새로고침 시 데이터가 사라집니다', 'bad');
+</script>
+</body>
+</html>
